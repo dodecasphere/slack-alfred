@@ -75,7 +75,7 @@ Type anything after `slacks` to set a one-off status:
 
 The last two rows produce the same result — leading with `:brain:` uses the emoji image as the Alfred icon automatically.
 
-Type `:` anywhere in your input to search and insert emoji. Results include both standard Slack emoji and your workspace's custom emoji. Search matches keywords too, so `:heart` also finds 🫰 and 🫶.
+Type `:` anywhere in your input to search and insert emoji. Results include both standard Slack emoji and your workspace's custom emoji. Search matches keywords too, so `:heart` also finds 🫰 and 🫶, and `:italy` finds 🇮🇹.
 
 ### Expiry
 

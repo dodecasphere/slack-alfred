@@ -26,5 +26,20 @@ class TestBuildKeywords(unittest.TestCase):
         })
 
 
+class TestDerivedKeywords(unittest.TestCase):
+
+    def test_adds_words_from_spoken_name(self):
+        derived = {
+            "🇮🇹": {"default": ["flag"], "tts": ["flag: Italy"]},
+            "🇺🇸": {"default": ["flag"], "tts": ["flag: United States"]},
+            "#⃣":  {"default": ["keycap"], "tts": ["keycap: #"]},
+        }
+        self.assertEqual(gel.derived_keywords(derived), {
+            "🇮🇹": {"default": ["flag", "italy"]},
+            "🇺🇸": {"default": ["flag", "united", "states", "united_states"]},
+            "#⃣":  {"default": ["keycap", "#"]},
+        })
+
+
 if __name__ == "__main__":
     unittest.main()

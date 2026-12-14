@@ -7,6 +7,7 @@ CLDR annotations and writes workflow/emoji_keywords.json
 Run by build.sh; safe to run manually to refresh.
 """
 import json
+import re
 import os
 import urllib.request
 
@@ -14,6 +15,8 @@ SOURCE = "https://raw.githubusercontent.com/iamcal/emoji-data/master/emoji.json"
 OUTPUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "emoji.json")
 CLDR_SOURCE = ("https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/"
                "cldr-annotations-full/annotations/en/annotations.json")
+CLDR_DERIVED_SOURCE = ("https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/"
+                       "cldr-annotations-derived-full/annotationsDerived/en/annotations.json")
 KEYWORDS_OUTPUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "emoji_keywords.json")
 
 
@@ -33,11 +36,32 @@ def build_keywords(mapping, cldr):
     return out
 
 
+def derived_keywords(derived):
+    """CLDR's derived file (flags, keycaps) only tags e.g. 🇮🇹 with 'flag'; the
+    country lives in its spoken name ('flag: Italy'). Add those words, plus the
+    underscore-joined name when it has several ('united_states')."""
+    out = {}
+    for char, entry in derived.items():
+        kws = [k.lower() for k in entry.get("default", [])]
+        for tts in entry.get("tts", []):
+            words = re.findall(r"[^\s,.()]+", tts.split(": ", 1)[-1].lower())
+            if len(words) > 1:
+                words.append("_".join(words))
+            kws += [w for w in words if w not in kws]
+        out[char] = {"default": kws}
+    return out
+
+
+def _fetch_annotations(url, key):
+    with urllib.request.urlopen(url, timeout=15) as r:
+        return json.load(r)[key]["annotations"]
+
+
 def write_keywords(mapping):
     print("Fetching emoji keywords…", end=" ", flush=True)
     try:
-        with urllib.request.urlopen(CLDR_SOURCE, timeout=15) as r:
-            cldr = json.load(r)["annotations"]["annotations"]
+        cldr = _fetch_annotations(CLDR_SOURCE, "annotations")
+        cldr.update(derived_keywords(_fetch_annotations(CLDR_DERIVED_SOURCE, "annotationsDerived")))
     except Exception as e:
         print(f"skipped ({e})" + (" — using existing file" if os.path.exists(KEYWORDS_OUTPUT) else ""))
         return
