@@ -542,10 +542,17 @@ class TestSearchEmoji(unittest.TestCase):
         self.assertEqual(self._search_with(standard, keywords, "heart"),
                          ["heart", "black_heart", "cupid"])
 
-    def test_keyword_must_match_exactly(self):
-        standard = {"hand_with_index_finger_and_thumb_crossed": "🫰"}
-        keywords = {"hand_with_index_finger_and_thumb_crossed": ["heart"]}
-        self.assertEqual(self._search_with(standard, keywords, "hear"), [])
+    def test_partial_keyword_ranks_with_substring_matches(self):
+        standard = {"flag-it": "🇮🇹", "italic_thing": "x", "digital": "y", "zebra": "🦓"}
+        keywords = {"flag-it": ["flag", "italy"]}
+        # name prefix first; then partial-keyword + name-substring hits sorted together
+        self.assertEqual(self._search_with(standard, keywords, "ital"),
+                         ["italic_thing", "digital", "flag-it"])
+
+    def test_keyword_matches_only_word_start(self):
+        standard = {"flag-it": "🇮🇹"}
+        keywords = {"flag-it": ["flag", "italy"]}
+        self.assertEqual(self._search_with(standard, keywords, "taly"), [])
 
     def test_keyword_and_name_match_listed_once(self):
         standard = {"heart": "❤️"}

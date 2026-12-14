@@ -879,7 +879,8 @@ def search_emoji(fragment):
          as an exact CLDR keyword (':heart' finds 🫰), sorted together by name,
          with an exact name match first
       2. custom emoji whose name starts with fragment
-      3. remaining name-substring matches, standard then custom
+      3. remaining matches, standard then custom: name substrings, plus
+         standard emoji with a keyword starting with fragment (':ital' → 🇮🇹)
     """
     frag     = fragment.lower()
     standard = _load_standard_emoji()
@@ -893,9 +894,10 @@ def search_emoji(fragment):
 
     # An exact name match always leads, so typing a full name isn't buried by keyword hits.
     for code in sorted(standard, key=lambda c: (c != frag, c)):
-        if code.startswith(frag) or frag in keywords.get(code, ()):
+        kws = keywords.get(code, ())
+        if code.startswith(frag) or frag in kws:
             prefix_std.append((code, standard[code]))
-        elif frag in code:
+        elif frag in code or any(k.startswith(frag) for k in kws):
             substr_std.append((code, standard[code]))
 
     for code in sorted(custom):

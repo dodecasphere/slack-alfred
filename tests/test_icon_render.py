@@ -60,5 +60,23 @@ class TestEmojiSuggestionsRender(unittest.TestCase):
         render.assert_called_once_with(["💻", "🧭"])
 
 
+class TestEmojiSuggestionSubtitle(unittest.TestCase):
+
+    def _items(self, matches, keywords, raw, frag):
+        with mock.patch.object(filter_status, "search_emoji", return_value=matches), \
+             mock.patch.object(filter_status, "_load_emoji_keywords", return_value=keywords), \
+             mock.patch.object(filter_status, "cached_icon_path", return_value="/x.png"), \
+             mock.patch.object(filter_status, "render_icons_async"):
+            return filter_status._build_emoji_suggestions(raw, frag)
+
+    def test_subtitle_names_the_full_matching_keyword(self):
+        items = self._items([("flag-it", "🇮🇹")], {"flag-it": ["flag", "italy"]}, ":ital", "ital")
+        self.assertEqual(items[0]["subtitle"], "Keyword match: italy")
+
+    def test_no_subtitle_when_name_matches(self):
+        items = self._items([("italic", "x")], {"italic": ["italy"]}, ":ital", "ital")
+        self.assertNotIn("subtitle", items[0])
+
+
 if __name__ == "__main__":
     unittest.main()

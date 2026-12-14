@@ -13,7 +13,7 @@ from common import (
     parse_custom_status, extract_bracket_title, split_submenu_query,
     build_expiry_submenu, build_edit_submenu, _EDIT_INFIX,
     build_remove_confirm_submenu, build_token_submenu, build_setup_item,
-    build_token_error_item, search_emoji, _refresh_custom_emoji_async,
+    build_token_error_item, search_emoji, _load_emoji_keywords, _refresh_custom_emoji_async,
     build_current_status_item, _current_status_needs_rerun,
     build_recent_status_items, _SCHED_EDIT_PREFIX,
     build_schedule_list_items, build_schedule_create_items,
@@ -28,6 +28,8 @@ def _build_emoji_suggestions(raw, fragment):
     """Return Alfred items for :fragment emoji suggestions."""
     prefix  = raw[: raw.rfind(":" + fragment)]
     matches = search_emoji(fragment)
+    keywords = _load_emoji_keywords()
+    frag    = fragment.lower()
     items   = []
     missing = []
     for code, char in matches:
@@ -37,8 +39,9 @@ def _build_emoji_suggestions(raw, fragment):
             "autocomplete": full_query,
             "valid":        False,
         }
-        if fragment.lower() not in code:
-            item["subtitle"] = f"Keyword match: {fragment.lower()}"
+        if frag not in code:
+            kw = next((k for k in keywords.get(code, ()) if k.startswith(frag)), frag)
+            item["subtitle"] = f"Keyword match: {kw}"
         # cached_icon_path never spawns; uncached standard emoji are rendered
         # below in one batched background process and show from the next keystroke.
         p = cached_icon_path(char if char else f":{code}:")
