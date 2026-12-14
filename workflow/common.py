@@ -50,15 +50,17 @@ DEFAULT_STATUSES = [
 
 _JXA = """\
 ObjC.import('AppKit');
-var emoji=EMOJI,size=160,out=OUTPATH;
+var pairs=PAIRS,size=160;
+pairs.forEach(function(p){
 var rep=$.NSBitmapImageRep.alloc\
 .initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBitmapFormatBytesPerRowBitsPerPixel(
     null,size,size,8,4,true,false,"NSCalibratedRGBColorSpace",0,0,0);
 $.NSGraphicsContext.setCurrentContext($.NSGraphicsContext.graphicsContextWithBitmapImageRep(rep));
 var font=$.NSFont.systemFontOfSize(size*0.80),attrs=ObjC.wrap({"NSFont":font});
-var str=$.NSString.stringWithString(emoji),sz=str.sizeWithAttributes(attrs);
+var str=$.NSString.stringWithString(p[0]),sz=str.sizeWithAttributes(attrs);
 str.drawAtPointWithAttributes($.NSMakePoint((size-sz.width)/2,(size-sz.height)/2),attrs);
-rep.representationUsingTypeProperties(4,ObjC.wrap({})).writeToFileAtomically(out,true);
+rep.representationUsingTypeProperties(4,ObjC.wrap({})).writeToFileAtomically(p[1],true);
+});
 """
 
 _SLACK_CODE     = re.compile(r'(:[a-z0-9_+\-]+:)', re.IGNORECASE)
@@ -90,11 +92,33 @@ def icon_path(emoji_char):
     path = os.path.join(ICON_CACHE, f"{_icon_name(emoji_char)}.png")
     if os.path.exists(path):
         return path
-    os.makedirs(ICON_CACHE, exist_ok=True)
-    jxa = _JXA.replace("EMOJI", json.dumps(emoji_char)).replace("OUTPATH", json.dumps(path))
-    subprocess.Popen(["osascript", "-l", "JavaScript", "-e", jxa],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    render_icons_async([emoji_char])
     return None
+
+
+def _uncached_pairs(emoji_chars):
+    """[emoji, png_path] for each distinct Unicode emoji not yet in the icon cache."""
+    pairs = {}
+    for c in emoji_chars:
+        if c and c not in pairs:
+            path = os.path.join(ICON_CACHE, f"{_icon_name(c)}.png")
+            if not os.path.exists(path):
+                pairs[c] = path
+    return [[c, p] for c, p in pairs.items()]
+
+
+def icons_jxa(pairs):
+    return _JXA.replace("PAIRS", json.dumps(pairs))
+
+
+def render_icons_async(emoji_chars):
+    """Render every uncached Unicode emoji in ONE background osascript process."""
+    pairs = _uncached_pairs(emoji_chars)
+    if not pairs:
+        return
+    os.makedirs(ICON_CACHE, exist_ok=True)
+    subprocess.Popen(["osascript", "-l", "JavaScript", "-e", icons_jxa(pairs)],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def with_icon(item, emoji_char):

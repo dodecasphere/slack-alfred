@@ -9,7 +9,7 @@ from common import (
     load_config, load_usage, _usage_score,
     TOKEN_ERROR_FLAG, CUSTOM_EMOJI_CACHE, CUSTOM_EMOJI_IMAGES_DONE,
     _SUBMENU_PREFIX, _REMOVE_SUFFIX, _TOKEN_SUBMENU,
-    DEFAULT_STATUSES, with_icon, cached_icon_path, compute_expiry_from_config,
+    DEFAULT_STATUSES, with_icon, cached_icon_path, render_icons_async, compute_expiry_from_config,
     parse_custom_status, extract_bracket_title, split_submenu_query,
     build_expiry_submenu, build_edit_submenu, _EDIT_INFIX,
     build_remove_confirm_submenu, build_token_submenu, build_setup_item,
@@ -29,6 +29,7 @@ def _build_emoji_suggestions(raw, fragment):
     prefix  = raw[: raw.rfind(":" + fragment)]
     matches = search_emoji(fragment)
     items   = []
+    missing = []
     for code, char in matches:
         full_query = f"{prefix}:{code}: "
         item = {
@@ -36,11 +37,15 @@ def _build_emoji_suggestions(raw, fragment):
             "autocomplete": full_query,
             "valid":        False,
         }
-        # Use cached_icon_path to avoid spawning JXA for each uncached emoji
+        # cached_icon_path never spawns; uncached standard emoji are rendered
+        # below in one batched background process and show from the next keystroke.
         p = cached_icon_path(char if char else f":{code}:")
         if p:
             item["icon"] = {"path": p}
+        else:
+            missing.append(char)
         items.append(item)
+    render_icons_async([c for c in missing if c])
     return items
 
 

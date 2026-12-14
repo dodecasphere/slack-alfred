@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Pre-generate emoji icon PNGs into the cache so the Script Filter starts instantly.
-Called by build.sh — not needed at workflow runtime."""
+"""Pre-render every emoji icon PNG into the cache so the Script Filter (including
+the :fragment emoji suggestions) shows real icons from the first keystroke.
+Called by build.sh. One osascript batch; ~3s for the full standard set."""
 
 import json
 import os
@@ -8,49 +9,32 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from common import DEFAULT_STATUSES, ICON_CACHE, CONFIG_FILE, _JXA, _icon_name
+from common import (DEFAULT_STATUSES, CONFIG_FILE, ICON_CACHE,
+                    _load_standard_emoji, _uncached_pairs, icons_jxa)
 
 EXTRA = ["⚙️", "💬", "➕", "⏲️", "❌", "🧑‍💻", "🏃"]
 
 
-def generate(emoji_char):
-    path = os.path.join(ICON_CACHE, f"{_icon_name(emoji_char)}.png")
-    if os.path.exists(path):
-        return path
-    os.makedirs(ICON_CACHE, exist_ok=True)
-    jxa = _JXA.replace("EMOJI", json.dumps(emoji_char)).replace("OUTPATH", json.dumps(path))
-    r = subprocess.run(["osascript", "-l", "JavaScript", "-e", jxa], capture_output=True)
-    return path if r.returncode == 0 and os.path.exists(path) else None
-
-
 def main():
-    seen = set()
-    queue = []  # (emoji, label)
-
-    def enqueue(emoji, label):
-        if emoji and emoji not in seen:
-            seen.add(emoji)
-            queue.append((emoji, label))
-
-    for s in DEFAULT_STATUSES:
-        enqueue(s.get("icon", ""), "default")
-    for e in EXTRA:
-        enqueue(e, "built-in")
-
-    # Read user config and pick up any custom status icons
+    chars = [s.get("icon", "") for s in DEFAULT_STATUSES] + EXTRA
     try:
         with open(CONFIG_FILE) as f:
-            config = json.load(f)
-        for s in config.get("statuses", []):
-            enqueue(s.get("icon", ""), "custom")
+            chars += [s.get("icon", "") for s in json.load(f).get("statuses", [])]
     except (FileNotFoundError, json.JSONDecodeError):
         pass
+    chars += list(_load_standard_emoji().values())
 
-    print("Pre-generating icons…")
-    for emoji, label in queue:
-        p = generate(emoji)
-        tag = f" ({label})" if label != "default" else ""
-        print(f"  {'✓' if p else '✗'}  {emoji}{tag}")
+    pairs = _uncached_pairs(chars)
+    if not pairs:
+        print("Emoji icons already cached.")
+        return
+    print(f"Rendering {len(pairs)} emoji icons…")
+    os.makedirs(ICON_CACHE, exist_ok=True)
+    r = subprocess.run(["osascript", "-l", "JavaScript", "-e", icons_jxa(pairs)],
+                       capture_output=True)
+    failed = [c for c, p in pairs if not os.path.exists(p)]
+    print(f"  ✓ {len(pairs) - len(failed)} rendered" +
+          (f", ✗ {len(failed)} failed (osascript exit {r.returncode})" if failed else ""))
 
 
 if __name__ == "__main__":
