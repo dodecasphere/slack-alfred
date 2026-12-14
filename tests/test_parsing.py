@@ -468,6 +468,12 @@ class TestBuildTokenSubmenu(unittest.TestCase):
 
 class TestSearchEmoji(unittest.TestCase):
 
+    def setUp(self):
+        # Isolate from the real ~/.config custom emoji cache (and its async refresh).
+        p = mock.patch("common._load_custom_emoji", return_value={})
+        p.start()
+        self.addCleanup(p.stop)
+
     def test_prefix_match_returns_results(self):
         results = wf.search_emoji("headphone")
         codes = [r[0] for r in results]
