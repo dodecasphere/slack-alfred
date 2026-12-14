@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """
-Downloads iamcal/emoji-data and writes workflow/emoji.json —
-a compact {shortname: unicode_char} mapping for :emoji: autocomplete.
+Downloads iamcal/emoji-data and writes workflow/emoji.json (a compact
+{shortname: unicode_char} mapping for :emoji: autocomplete), then Unicode
+CLDR annotations and writes workflow/emoji_keywords.json
+({shortname: [keywords]}, so ':heart' also finds 🫰).
 Run by build.sh; safe to run manually to refresh.
 """
 import json
@@ -10,10 +12,39 @@ import urllib.request
 
 SOURCE = "https://raw.githubusercontent.com/iamcal/emoji-data/master/emoji.json"
 OUTPUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "emoji.json")
+CLDR_SOURCE = ("https://raw.githubusercontent.com/unicode-org/cldr-json/main/cldr-json/"
+               "cldr-annotations-full/annotations/en/annotations.json")
+KEYWORDS_OUTPUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "emoji_keywords.json")
 
 
 def unified_to_char(unified):
     return "".join(chr(int(cp, 16)) for cp in unified.split("-"))
+
+
+def build_keywords(mapping, cldr):
+    """{shortname: [lowercased keywords]} from CLDR annotations. CLDR keys
+    mostly omit the U+FE0F variation selector, so compare without it."""
+    by_char = {k.replace("\ufe0f", ""): v.get("default", []) for k, v in cldr.items()}
+    out = {}
+    for name, char in mapping.items():
+        kws = by_char.get(char.replace("\ufe0f", ""))
+        if kws:
+            out[name] = [k.lower() for k in kws]
+    return out
+
+
+def write_keywords(mapping):
+    print("Fetching emoji keywords…", end=" ", flush=True)
+    try:
+        with urllib.request.urlopen(CLDR_SOURCE, timeout=15) as r:
+            cldr = json.load(r)["annotations"]["annotations"]
+    except Exception as e:
+        print(f"skipped ({e})" + (" — using existing file" if os.path.exists(KEYWORDS_OUTPUT) else ""))
+        return
+    keywords = build_keywords(mapping, cldr)
+    with open(KEYWORDS_OUTPUT, "w", encoding="utf-8") as f:
+        json.dump(keywords, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"✓  {len(keywords)} codes → {os.path.basename(KEYWORDS_OUTPUT)}")
 
 
 def main():
@@ -38,6 +69,7 @@ def main():
         json.dump(mapping, f, ensure_ascii=False, separators=(",", ":"))
 
     print(f"✓  {len(mapping)} codes → {os.path.basename(OUTPUT)}")
+    write_keywords(mapping)
 
 
 if __name__ == "__main__":

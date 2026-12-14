@@ -24,6 +24,7 @@ _CURRENT_STATUS_FETCH_DEADLINE = 8  # seconds to keep auto-refreshing while a fe
 _RECENT_STATUSES_DAYS = 10
 
 _EMOJI_LIST_FILE  = os.path.join(os.path.dirname(os.path.abspath(__file__)), "emoji.json")
+_EMOJI_KEYWORDS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "emoji_keywords.json")
 _CUSTOM_EMOJI_TTL = 86400  # 24 hours
 
 _AUTH_ERRORS    = {"invalid_auth", "token_revoked", "account_inactive", "not_authed"}
@@ -843,6 +844,15 @@ def _load_standard_emoji():
         return {}
 
 
+def _load_emoji_keywords():
+    """{shortname: [CLDR keywords]}, written by generate_emoji_list.py."""
+    try:
+        with open(_EMOJI_KEYWORDS_FILE) as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
 def _load_custom_emoji():
     """Load cached custom emoji, firing an async refresh if the cache is stale."""
     try:
@@ -864,12 +874,16 @@ def _refresh_custom_emoji_async():
 
 def search_emoji(fragment):
     """
-    Return all emoji codes matching fragment. Prefix matches come first,
-    then substring matches (e.g. 'ea' matches ':eating:' then ':beachball:').
-    Standard emoji precede custom within each group.
+    Return all emoji codes matching fragment, in three groups:
+      1. standard emoji whose name starts with fragment OR that have fragment
+         as an exact CLDR keyword (':heart' finds 🫰), sorted together by name,
+         with an exact name match first
+      2. custom emoji whose name starts with fragment
+      3. remaining name-substring matches, standard then custom
     """
     frag     = fragment.lower()
     standard = _load_standard_emoji()
+    keywords = _load_emoji_keywords()
     custom   = _load_custom_emoji()
 
     prefix_std = []
@@ -877,8 +891,9 @@ def search_emoji(fragment):
     prefix_cus = []
     substr_cus = []
 
-    for code in sorted(standard):
-        if code.startswith(frag):
+    # An exact name match always leads, so typing a full name isn't buried by keyword hits.
+    for code in sorted(standard, key=lambda c: (c != frag, c)):
+        if code.startswith(frag) or frag in keywords.get(code, ()):
             prefix_std.append((code, standard[code]))
         elif frag in code:
             substr_std.append((code, standard[code]))

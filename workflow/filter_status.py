@@ -37,6 +37,8 @@ def _build_emoji_suggestions(raw, fragment):
             "autocomplete": full_query,
             "valid":        False,
         }
+        if fragment.lower() not in code:
+            item["subtitle"] = f"Keyword match: {fragment.lower()}"
         # cached_icon_path never spawns; uncached standard emoji are rendered
         # below in one batched background process and show from the next keystroke.
         p = cached_icon_path(char if char else f":{code}:")

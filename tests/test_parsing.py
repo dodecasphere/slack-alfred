@@ -470,9 +470,10 @@ class TestSearchEmoji(unittest.TestCase):
 
     def setUp(self):
         # Isolate from the real ~/.config custom emoji cache (and its async refresh).
-        p = mock.patch("common._load_custom_emoji", return_value={})
-        p.start()
-        self.addCleanup(p.stop)
+        for target in ("common._load_custom_emoji", "common._load_emoji_keywords"):
+            p = mock.patch(target, return_value={})
+            p.start()
+            self.addCleanup(p.stop)
 
     def test_prefix_match_returns_results(self):
         results = wf.search_emoji("headphone")
@@ -520,6 +521,36 @@ class TestSearchEmoji(unittest.TestCase):
         codes = [r[0] for r in results]
         self.assertTrue(len(results) > 1)
         self.assertTrue(all("sun" in c for c in codes))
+
+    def _search_with(self, standard, keywords, frag, custom=None):
+        with mock.patch("common._load_standard_emoji", return_value=standard), \
+             mock.patch("common._load_emoji_keywords", return_value=keywords), \
+             mock.patch("common._load_custom_emoji", return_value=custom or {}):
+            return [c for c, _ in wf.search_emoji(frag)]
+
+    def test_exact_keyword_interleaves_with_name_prefix(self):
+        standard = {"heart": "❤️", "heart_eyes": "😍", "hand_with_index_finger_and_thumb_crossed": "🫰",
+                    "broken_heart": "💔", "zebra": "🦓"}
+        keywords = {"hand_with_index_finger_and_thumb_crossed": ["heart", "love", "snap"]}
+        codes = self._search_with(standard, keywords, "heart", custom={"heart_party": "u"})
+        self.assertEqual(codes, ["heart", "hand_with_index_finger_and_thumb_crossed", "heart_eyes",
+                                 "heart_party", "broken_heart"])
+
+    def test_exact_name_match_comes_first(self):
+        standard = {"heart": "❤️", "black_heart": "🖤", "cupid": "💘"}
+        keywords = {"black_heart": ["heart"], "cupid": ["heart"]}
+        self.assertEqual(self._search_with(standard, keywords, "heart"),
+                         ["heart", "black_heart", "cupid"])
+
+    def test_keyword_must_match_exactly(self):
+        standard = {"hand_with_index_finger_and_thumb_crossed": "🫰"}
+        keywords = {"hand_with_index_finger_and_thumb_crossed": ["heart"]}
+        self.assertEqual(self._search_with(standard, keywords, "hear"), [])
+
+    def test_keyword_and_name_match_listed_once(self):
+        standard = {"heart": "❤️"}
+        keywords = {"heart": ["heart", "love"]}
+        self.assertEqual(self._search_with(standard, keywords, "heart"), ["heart"])
 
     def test_custom_emoji_yields_none_char(self):
         # Patch _load_custom_emoji to inject a fake custom emoji
